@@ -11,7 +11,7 @@ import {
   Mail,
 } from 'lucide-react';
 import type { AppView, PlatformData, PreviewVideo } from '../types';
-import { buildWhatsAppUrl, getYouTubeThumbnailUrl, isSafeHttpUrl } from '../utils/youtube';
+import { buildWhatsAppUrl, getYouTubeThumbnailUrl, isSafeHttpUrl, isValidEmail } from '../utils/youtube';
 import { SafeImage } from './Brand';
 
 export function TeachersPage({
@@ -377,13 +377,13 @@ export function AboutPage({
                   مراسلة واتساب
                 </a>
               )}
-              {settings.contactEmail && (
+              {settings.contactEmail && isValidEmail(settings.contactEmail) && (
                 <a
-                  href={`mailto:${settings.contactEmail}`}
+                  href={`mailto:${settings.contactEmail.trim()}`}
                   className="inline-flex items-center gap-1.5 text-[#0B192C] font-medium hover:text-[#A37A23]"
                 >
                   <Mail className="w-4 h-4 text-[#C89B3C]" />
-                  <span dir="ltr">{settings.contactEmail}</span>
+                  <span dir="ltr">{settings.contactEmail.trim()}</span>
                 </a>
               )}
             </div>

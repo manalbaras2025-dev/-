@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, Play, Pause, RotateCcw, ArrowLeft, Info } from 'lucide-react';
 import type { PreviewVideo, Subject, Lesson } from '../types';
-import { getYouTubeEmbedUrl } from '../utils/youtube';
+import { getYouTubeEmbedUrl, getYouTubeThumbnailUrl } from '../utils/youtube';
 import { SafeImage } from './Brand';
 
 interface VideoModalProps {
@@ -112,12 +112,13 @@ export function VideoModal({
               title={video.title}
               className="w-full h-full border-0"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerPolicy="strict-origin-when-cross-origin"
               allowFullScreen
             />
           ) : (
             <div className="w-full h-full relative overflow-hidden">
               <SafeImage
-                src={video.thumbnail ?? subject?.image}
+                src={video.thumbnail || getYouTubeThumbnailUrl(video.youtubeUrl) || subject?.image}
                 alt={video.title}
                 fallbackIcon={subject?.icon ?? 'book'}
                 fallbackLabel={subject?.name}

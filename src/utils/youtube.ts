@@ -53,9 +53,12 @@ export function getYouTubeThumbnailUrl(url: string): string | null {
  * التحقق من أمان الروابط الخارجية قبل استخدامها في href أو src
  */
 export function isSafeHttpUrl(url: string): boolean {
-  if (!url) return false;
+  if (!url || typeof url !== 'string') return false;
   const trimmed = url.trim();
-  if (trimmed.startsWith('/src/assets/')) return true;
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/src/assets/')) {
+    return !trimmed.includes('..') && !trimmed.includes('\\') && !/[\s<>"']/.test(trimmed);
+  }
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -65,17 +68,21 @@ export function isSafeHttpUrl(url: string): boolean {
 }
 
 export function buildWhatsAppUrl(rawPhone: string, message?: string): string | null {
+  if (!rawPhone || typeof rawPhone !== 'string') return null;
   const digits = rawPhone.replace(/[^\d]/g, '');
-  if (digits.length < 8) return null;
+  if (digits.length < 8 || digits.length > 15) return null;
   const encoded = message ? `?text=${encodeURIComponent(message)}` : '';
   return `https://wa.me/${digits}${encoded}`;
 }
 
 export function isValidEmail(val: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val.trim());
+  if (!val || typeof val !== 'string') return false;
+  const trimmed = val.trim();
+  return trimmed.length <= 160 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
 }
 
 export function isValidPhone(val: string): boolean {
+  if (!val || typeof val !== 'string') return false;
   const digits = val.replace(/[^\d]/g, '');
   return digits.length >= 8 && digits.length <= 15;
 }
@@ -86,14 +93,33 @@ export function isValidContact(val: string): boolean {
 
 export function formatArabicDate(iso: string): string {
   try {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
     return new Intl.DateTimeFormat('ar-EG', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
-    }).format(new Date(iso));
+    }).format(date);
   } catch {
     return iso.slice(0, 10);
   }
+}
+
+function parseDateBoundaryMs(value: string, endOfDay: boolean): number | null {
+  if (!value || typeof value !== 'string') return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (dateOnly) {
+    const year = Number(dateOnly[1]);
+    const month = Number(dateOnly[2]) - 1;
+    const day = Number(dateOnly[3]);
+    const d = endOfDay
+      ? new Date(year, month, day, 23, 59, 59, 999)
+      : new Date(year, month, day, 0, 0, 0, 0);
+    return Number.isNaN(d.getTime()) ? null : d.getTime();
+  }
+  const parsed = new Date(value).getTime();
+  if (Number.isNaN(parsed)) return null;
+  return endOfDay ? parsed + 86_400_000 - 1 : parsed;
 }
 
 export function isAdCurrentlyActive(ad: {
@@ -103,16 +129,31 @@ export function isAdCurrentlyActive(ad: {
 }): boolean {
   if (ad.status !== 'active') return false;
   const now = Date.now();
-  if (ad.startDate && new Date(ad.startDate).getTime() > now) return false;
+  if (ad.startDate) {
+    const startMs = parseDateBoundaryMs(ad.startDate, false);
+    if (startMs === null || startMs > now) return false;
+  }
   if (ad.endDate) {
-    const endMs = new Date(ad.endDate).getTime();
-    // End of day inclusive
-    if (endMs + 86_400_000 - 1 < now) return false;
+    const endMs = parseDateBoundaryMs(ad.endDate, true);
+    if (endMs === null || endMs < now) return false;
   }
   return true;
 }
 
 export function generateId(prefix: string): string {
+  if (typeof crypto !== 'undefined') {
+    if (typeof crypto.randomUUID === 'function') {
+      return `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
+    }
+    if (typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(6);
+      crypto.getRandomValues(bytes);
+      const hex = Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      return `${prefix}-${Date.now().toString(36)}-${hex}`;
+    }
+  }
   const random = Math.random().toString(36).slice(2, 8);
   return `${prefix}-${Date.now().toString(36)}-${random}`;
 }

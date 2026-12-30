@@ -1,6 +1,6 @@
 import { Mail, MessageCircle, ShieldCheck } from 'lucide-react';
 import type { AppView, SiteSettings } from '../types';
-import { buildWhatsAppUrl, isSafeHttpUrl } from '../utils/youtube';
+import { buildWhatsAppUrl, isSafeHttpUrl, isValidEmail } from '../utils/youtube';
 import { KnowledgeCrest } from './Brand';
 
 interface FooterProps {
@@ -168,13 +168,13 @@ export function Footer({
                 </button>
               )}
 
-              {settings.contactEmail && (
+              {settings.contactEmail && isValidEmail(settings.contactEmail) && (
                 <a
-                  href={`mailto:${settings.contactEmail}`}
+                  href={`mailto:${settings.contactEmail.trim()}`}
                   className="inline-flex items-center gap-2 text-slate-300 hover:text-white transition-colors"
                 >
                   <Mail className="w-4 h-4 shrink-0 text-[#C89B3C]" />
-                  <span dir="ltr">{settings.contactEmail}</span>
+                  <span dir="ltr">{settings.contactEmail.trim()}</span>
                 </a>
               )}
             </div>

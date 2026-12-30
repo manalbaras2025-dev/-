@@ -66,6 +66,15 @@ export function AuthModal({
     }
   }, [open, initialMode, initialRole, subjects]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const toggleSubject = (id: string) => {
@@ -332,6 +341,8 @@ export function AuthModal({
                     </label>
                     <input
                       type="text"
+                      maxLength={120}
+                      autoComplete="name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="الاسم الكامل"
@@ -347,6 +358,8 @@ export function AuthModal({
                     </label>
                     <input
                       type="text"
+                      maxLength={160}
+                      autoComplete="username"
                       value={contact}
                       onChange={(e) => setContact(e.target.value)}
                       placeholder="email@example.com أو 05XXXXXXXX"
@@ -359,6 +372,8 @@ export function AuthModal({
                     </label>
                     <input
                       type="password"
+                      maxLength={128}
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="6 أحرف على الأقل"
@@ -376,6 +391,7 @@ export function AuthModal({
                         </label>
                         <input
                           type="text"
+                          maxLength={120}
                           value={specialty}
                           onChange={(e) => setSpecialty(e.target.value)}
                           placeholder="مثال: الكيمياء التحليلية"
@@ -388,6 +404,7 @@ export function AuthModal({
                         </label>
                         <input
                           type="text"
+                          maxLength={160}
                           value={qualification}
                           onChange={(e) => setQualification(e.target.value)}
                           placeholder="مثال: ماجستير في الكيمياء"
@@ -416,6 +433,7 @@ export function AuthModal({
                         </label>
                         <input
                           type="text"
+                          maxLength={300}
                           value={experienceSummary}
                           onChange={(e) => setExperienceSummary(e.target.value)}
                           placeholder="المدارس أو المراحل التي درّستها..."
@@ -455,6 +473,7 @@ export function AuthModal({
                       </label>
                       <textarea
                         rows={3}
+                        maxLength={600}
                         value={bio}
                         onChange={(e) => setBio(e.target.value)}
                         placeholder="عرّف الطلاب بأسلوبك في الشرح والتأسيس..."

@@ -54,6 +54,11 @@ export function HomePage({
             src={HERO_IMAGE_PATH}
             alt="صرح معرفي حديث يعبر عن فضاء المعرفة"
             referrerPolicy="no-referrer"
+            fetchPriority="high"
+            decoding="async"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
             className="w-full h-full object-cover object-center opacity-45"
           />
           <div className="absolute inset-0 bg-gradient-to-l from-[#06101E]/95 via-[#0B192C]/82 to-[#0B192C]/65" />
@@ -471,12 +476,14 @@ export function HomePage({
                       className="rounded-xl bg-white/5 border border-white/10 p-4 flex flex-col sm:flex-row items-start sm:items-center gap-4"
                     >
                       {ad.imageUrl && isSafeHttpUrl(ad.imageUrl) && (
-                        <img
-                          src={ad.imageUrl}
-                          alt={ad.title}
-                          referrerPolicy="no-referrer"
-                          className="w-full sm:w-28 h-24 sm:h-20 rounded-lg object-cover shrink-0"
-                        />
+                        <div className="w-full sm:w-28 h-24 sm:h-20 rounded-lg overflow-hidden shrink-0 bg-[#11243E]">
+                          <SafeImage
+                            src={ad.imageUrl}
+                            alt={ad.title}
+                            fallbackIcon="globe"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
                       )}
                       <div className="min-w-0 flex-1">
                         <p className="text-xs text-[#DBB55F] mb-0.5">{ad.advertiserName}</p>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Atom,
   BookOpen,
@@ -10,6 +10,7 @@ import {
   PenTool,
 } from 'lucide-react';
 import type { SubjectIconKey } from '../types';
+import { isSafeHttpUrl } from '../utils/youtube';
 
 export function KnowledgeCrest({ className = 'w-9 h-9' }: { className?: string }) {
   return (
@@ -89,16 +90,24 @@ export function SafeImage({
   className = 'w-full h-full object-cover',
   fallbackIcon = 'book',
   fallbackLabel,
+  loading = 'lazy',
 }: {
   src?: string;
   alt: string;
   className?: string;
   fallbackIcon?: SubjectIconKey;
   fallbackLabel?: string;
+  loading?: 'lazy' | 'eager';
 }) {
   const [failed, setFailed] = useState(false);
 
-  if (!src || failed) {
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  const safeSrc = src && isSafeHttpUrl(src) ? src.trim() : undefined;
+
+  if (!safeSrc || failed) {
     return (
       <div className="w-full h-full bg-gradient-to-br from-[#0B192C] via-[#11243E] to-[#1A3558] flex flex-col items-center justify-center gap-3 p-6 text-center select-none relative overflow-hidden">
         <div
@@ -123,12 +132,13 @@ export function SafeImage({
 
   return (
     <img
-      src={src}
+      src={safeSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
-      loading="lazy"
+      loading={loading}
+      decoding="async"
     />
   );
 }

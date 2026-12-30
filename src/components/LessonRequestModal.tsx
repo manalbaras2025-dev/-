@@ -201,6 +201,7 @@ export function LessonRequestModal({
                   <input
                     type="text"
                     required
+                    maxLength={120}
                     value={studentName}
                     onChange={(e) => setStudentName(e.target.value)}
                     placeholder="الاسم الثلاثي أو الكامل"
@@ -214,6 +215,7 @@ export function LessonRequestModal({
                   <input
                     type="text"
                     required
+                    maxLength={160}
                     value={contact}
                     onChange={(e) => setContact(e.target.value)}
                     placeholder="مثال: 05XXXXXXXX أو email@example.com"
@@ -264,6 +266,7 @@ export function LessonRequestModal({
                 <input
                   type="text"
                   required
+                  maxLength={200}
                   value={lessonTitle}
                   onChange={(e) => setLessonTitle(e.target.value)}
                   placeholder="مثال: موازنة المعادلات الكيميائية أو التفاضل"
@@ -277,6 +280,7 @@ export function LessonRequestModal({
                 </label>
                 <textarea
                   rows={3}
+                  maxLength={800}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="الأوقات المفضلة، أو نقاط معينة ترغب في التركيز عليها..."

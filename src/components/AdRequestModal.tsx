@@ -34,6 +34,15 @@ export function AdRequestModal({ open, onClose, onSubmit }: AdRequestModalProps)
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -157,6 +166,7 @@ export function AdRequestModal({ open, onClose, onSubmit }: AdRequestModalProps)
                   </label>
                   <input
                     type="text"
+                    maxLength={120}
                     value={advertiserName}
                     onChange={(e) => setAdvertiserName(e.target.value)}
                     placeholder="مثال: مكتبة النور العلمية"
@@ -169,6 +179,7 @@ export function AdRequestModal({ open, onClose, onSubmit }: AdRequestModalProps)
                   </label>
                   <input
                     type="text"
+                    maxLength={160}
                     value={contact}
                     onChange={(e) => setContact(e.target.value)}
                     placeholder="رقم الهاتف أو البريد الإلكتروني"
@@ -183,6 +194,7 @@ export function AdRequestModal({ open, onClose, onSubmit }: AdRequestModalProps)
                 </label>
                 <input
                   type="text"
+                  maxLength={160}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="عنوان قصير وواضح"
@@ -196,6 +208,7 @@ export function AdRequestModal({ open, onClose, onSubmit }: AdRequestModalProps)
                 </label>
                 <textarea
                   rows={3}
+                  maxLength={500}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="نبذة مختصرة عن العرض أو المبادرة التعليمية..."
@@ -210,6 +223,7 @@ export function AdRequestModal({ open, onClose, onSubmit }: AdRequestModalProps)
                   </label>
                   <input
                     type="url"
+                    maxLength={500}
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
                     dir="ltr"
@@ -223,6 +237,7 @@ export function AdRequestModal({ open, onClose, onSubmit }: AdRequestModalProps)
                   </label>
                   <input
                     type="url"
+                    maxLength={500}
                     value={targetUrl}
                     onChange={(e) => setTargetUrl(e.target.value)}
                     dir="ltr"

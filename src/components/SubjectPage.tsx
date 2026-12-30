@@ -10,7 +10,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import type { AppView, PlatformData, PreviewVideo, Subject } from '../types';
-import { getYouTubeThumbnailUrl } from '../utils/youtube';
+import { getYouTubeThumbnailUrl, isSafeHttpUrl } from '../utils/youtube';
 import { SafeImage, SubjectIcon } from './Brand';
 
 interface SubjectsDirectoryProps {
@@ -176,12 +176,16 @@ export function SubjectDetailPage({
     <div className="bg-[#F7F8FA] min-h-[75vh]">
       {/* Subject Header */}
       <section className="relative bg-[#0B192C] text-white overflow-hidden border-b border-[#C89B3C]/20">
-        {subject.image && (
+        {subject.image && isSafeHttpUrl(subject.image) && (
           <div className="absolute inset-0">
             <img
               src={subject.image}
               alt={subject.name}
               referrerPolicy="no-referrer"
+              decoding="async"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
               className="w-full h-full object-cover opacity-22"
             />
             <div className="absolute inset-0 bg-gradient-to-l from-[#06101E]/95 via-[#0B192C]/88 to-[#0B192C]/75" />

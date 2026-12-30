@@ -33,8 +33,13 @@ function parseHashToView(hash: string): AppView {
   if (!clean || clean === 'home') return { page: 'home' };
   if (clean === 'subjects') return { page: 'subjects' };
   if (clean.startsWith('subject/')) {
-    const subjectId = clean.slice('subject/'.length);
-    if (subjectId) return { page: 'subject', subjectId };
+    const rawId = clean.slice('subject/'.length);
+    try {
+      const subjectId = decodeURIComponent(rawId);
+      if (subjectId) return { page: 'subject', subjectId };
+    } catch {
+      return { page: 'subjects' };
+    }
   }
   if (clean === 'teachers') return { page: 'teachers' };
   if (clean === 'videos') return { page: 'videos' };
@@ -50,7 +55,7 @@ function viewToHash(view: AppView): string {
     case 'subjects':
       return '#/subjects';
     case 'subject':
-      return `#/subject/${view.subjectId}`;
+      return `#/subject/${encodeURIComponent(view.subjectId)}`;
     case 'teachers':
       return '#/teachers';
     case 'videos':
@@ -189,6 +194,35 @@ export default function App() {
     currentView.page === 'subject'
       ? data.subjects.find((s) => s.id === currentView.subjectId)
       : undefined;
+
+  useEffect(() => {
+    const base = `${data.settings.platformName} | ${data.settings.platformEnglishName}`;
+    switch (currentView.page) {
+      case 'home':
+        document.title = base;
+        break;
+      case 'subjects':
+        document.title = `المواد الدراسية | ${data.settings.platformName}`;
+        break;
+      case 'subject':
+        document.title = activeSubject
+          ? `${activeSubject.name} | ${data.settings.platformName}`
+          : `المواد الدراسية | ${data.settings.platformName}`;
+        break;
+      case 'teachers':
+        document.title = `المعلمون المعتمدون | ${data.settings.platformName}`;
+        break;
+      case 'videos':
+        document.title = `فيديوهات المعاينة | ${data.settings.platformName}`;
+        break;
+      case 'about':
+        document.title = `عن المنصة | ${data.settings.platformName}`;
+        break;
+      case 'admin':
+        document.title = `لوحة الإدارة | ${data.settings.platformName}`;
+        break;
+    }
+  }, [currentView, activeSubject, data.settings.platformName, data.settings.platformEnglishName]);
 
   const videoSubject = activeVideo
     ? data.subjects.find((s) => s.id === activeVideo.subjectId)

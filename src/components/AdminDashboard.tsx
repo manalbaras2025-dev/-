@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ShieldCheck,
   Lock,
@@ -28,6 +28,7 @@ import type {
 } from '../types';
 import { GRADE_OPTIONS } from '../data/seedData';
 import {
+  changeAdminPasscode,
   configureAdminPasscode,
   exportPlatformBackup,
   hasAdminPasscodeConfigured,
@@ -42,6 +43,8 @@ import {
   formatArabicDate,
   generateId,
   isAdCurrentlyActive,
+  isSafeHttpUrl,
+  isValidEmail,
 } from '../utils/youtube';
 
 interface AdminDashboardProps {
@@ -91,9 +94,13 @@ export function AdminDashboard({
   const [passcode, setPasscode] = useState('');
   const [confirmPasscode, setConfirmPasscode] = useState('');
   const [authError, setAuthError] = useState('');
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [notice, setNotice] = useState('');
+  const [noticeIsError, setNoticeIsError] = useState(false);
+  const noticeTimerRef = useRef<number | null>(null);
 
   // Add Subject form
   const [subName, setSubName] = useState('');
@@ -142,13 +149,55 @@ export function AdminDashboard({
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings>(data.settings);
   const [confirmReset, setConfirmReset] = useState(false);
 
+  // Change admin passcode form
+  const [currentAdminCode, setCurrentAdminCode] = useState('');
+  const [newAdminCode, setNewAdminCode] = useState('');
+  const [confirmNewAdminCode, setConfirmNewAdminCode] = useState('');
+
   useEffect(() => {
     setSettingsDraft(data.settings);
   }, [data.settings]);
 
-  const flashNotice = (msg: string) => {
+  useEffect(() => {
+    if (data.subjects.length > 0) {
+      if (!data.subjects.some((s) => s.id === lesSubjectId)) {
+        setLesSubjectId(data.subjects[0].id);
+      }
+      if (!data.subjects.some((s) => s.id === vidSubjectId)) {
+        setVidSubjectId(data.subjects[0].id);
+      }
+      setTchSubjectIds((prev) => prev.filter((id) => data.subjects.some((s) => s.id === id)));
+    } else {
+      setLesSubjectId('');
+      setVidSubjectId('');
+      setTchSubjectIds([]);
+    }
+  }, [data.subjects, lesSubjectId, vidSubjectId]);
+
+  useEffect(() => {
+    if (lesTeacherId && !data.teachers.some((t) => t.id === lesTeacherId)) {
+      setLesTeacherId('');
+    }
+  }, [data.teachers, lesTeacherId]);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashNotice = (msg: string, isError = false) => {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
     setNotice(msg);
-    window.setTimeout(() => setNotice(''), 3500);
+    setNoticeIsError(isError);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNotice('');
+      setNoticeIsError(false);
+    }, 4000);
   };
 
   const handleSetupPasscode = async (e: React.FormEvent) => {
@@ -169,6 +218,8 @@ export function AdminDashboard({
     }
     setHasPasscode(true);
     setUnlocked(true);
+    setFailedAttempts(0);
+    setCooldownUntil(0);
     setPasscode('');
     setConfirmPasscode('');
   };
@@ -176,12 +227,28 @@ export function AdminDashboard({
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
+    const now = Date.now();
+    if (cooldownUntil > now) {
+      const waitSec = Math.ceil((cooldownUntil - now) / 1000);
+      setAuthError(`تم إيقاف المحاولات مؤقتاً. يرجى الانتظار ${waitSec} ثانية ثم المحاولة مجدداً.`);
+      return;
+    }
     const ok = await verifyAdminPasscode(passcode);
     if (!ok) {
-      setAuthError('رمز الدخول غير صحيح.');
+      const nextFails = failedAttempts + 1;
+      setFailedAttempts(nextFails);
+      if (nextFails >= 5) {
+        setCooldownUntil(Date.now() + 30_000);
+        setFailedAttempts(0);
+        setAuthError('تم تجاوز عدد المحاولات المسموح به. يرجى الانتظار 30 ثانية.');
+      } else {
+        setAuthError('رمز الدخول غير صحيح.');
+      }
       return;
     }
     setUnlocked(true);
+    setFailedAttempts(0);
+    setCooldownUntil(0);
     setPasscode('');
   };
 
@@ -304,11 +371,15 @@ export function AdminDashboard({
   const handleAddSubject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!subName.trim()) return;
+    if (subImage.trim() && !isSafeHttpUrl(subImage)) {
+      flashNotice('رابط صورة المادة غير صالح. يرجى استخدام رابط يبدأ بـ https:// أو http://.', true);
+      return;
+    }
     const newSubject: Subject = {
       id: generateId('sub'),
-      name: subName.trim(),
-      englishName: subEnglish.trim() || subName.trim(),
-      description: subDesc.trim() || 'مادة دراسية مضافة عبر لوحة الإدارة.',
+      name: subName.trim().slice(0, 120),
+      englishName: (subEnglish.trim() || subName.trim()).slice(0, 120),
+      description: (subDesc.trim() || 'مادة دراسية مضافة عبر لوحة الإدارة.').slice(0, 500),
       grades: ['الأول الثانوي', 'الثاني الثانوي', 'الثالث الثانوي'],
       icon: subIcon,
       image: subImage.trim() || undefined,
@@ -325,24 +396,30 @@ export function AdminDashboard({
       setSubDesc('');
       setSubImage('');
       flashNotice('تمت إضافة المادة الدراسية بنجاح.');
+    } else {
+      flashNotice(res.error ?? 'تعذر حفظ المادة الدراسية.', true);
     }
   };
 
   const handleAddLesson = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!lesSubjectId || !lesTitle.trim()) return;
+    if (!lesSubjectId || !lesTitle.trim()) {
+      flashNotice('يرجى اختيار مادة دراسية وإدخال عنوان الدرس.', true);
+      return;
+    }
     const newLesson: Lesson = {
       id: generateId('les'),
       subjectId: lesSubjectId,
-      title: lesTitle.trim(),
+      title: lesTitle.trim().slice(0, 200),
       grade: lesGrade,
-      summary: lesSummary.trim() || 'درس منفصل حسب الطلب يغطي أهم المفاهيم والتطبيقات.',
-      durationMinutes: Math.max(15, Number(lesDuration) || 60),
+      summary: (lesSummary.trim() || 'درس منفصل حسب الطلب يغطي أهم المفاهيم والتطبيقات.').slice(0, 600),
+      durationMinutes: Math.max(15, Math.min(240, Number(lesDuration) || 60)),
       teacherId: lesTeacherId,
       keyPoints: lesPoints
         .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean),
+        .map((line) => line.trim().slice(0, 240))
+        .filter(Boolean)
+        .slice(0, 20),
     };
     const res = onUpdateData((prev) => ({
       ...prev,
@@ -353,23 +430,25 @@ export function AdminDashboard({
       setLesSummary('');
       setLesPoints('');
       flashNotice('تمت إضافة الدرس بنجاح.');
+    } else {
+      flashNotice(res.error ?? 'تعذر حفظ الدرس.', true);
     }
   };
 
   const handleAddTeacher = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tchName.trim() || !tchSpecialty.trim()) return;
-    const years = Math.max(0, Number(tchYears) || 0);
+    const years = Math.max(0, Math.min(60, Number(tchYears) || 0));
     const newTeacher: Teacher = {
       id: generateId('tch'),
-      name: tchName.trim(),
-      contact: tchContact.trim() || 'admin-managed',
-      specialty: tchSpecialty.trim(),
+      name: tchName.trim().slice(0, 120),
+      contact: (tchContact.trim() || 'admin-managed').slice(0, 160),
+      specialty: tchSpecialty.trim().slice(0, 120),
       subjectIds: tchSubjectIds,
-      qualification: tchQualification.trim() || 'مؤهل أكاديمي معتمد',
+      qualification: (tchQualification.trim() || 'مؤهل أكاديمي معتمد').slice(0, 160),
       experienceYears: years,
       experienceSummary: `${years} سنوات خبرة في التدريس.`,
-      bio: tchBio.trim() || 'معلم معتمد لدى منصة فضاء المعرفة.',
+      bio: (tchBio.trim() || 'معلم معتمد لدى منصة فضاء المعرفة.').slice(0, 600),
       status: 'approved',
       createdAt: new Date().toISOString(),
     };
@@ -385,24 +464,29 @@ export function AdminDashboard({
       setTchYears('3');
       setTchBio('');
       flashNotice(`تمت إضافة المعلم ${newTeacher.name} إلى قائمة المعلمين المعتمدين.`);
+    } else {
+      flashNotice(res.error ?? 'تعذر إضافة المعلم.', true);
     }
   };
 
   const handleAddVideo = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vidSubjectId || !vidTitle.trim()) return;
+    if (!vidSubjectId || !vidTitle.trim()) {
+      flashNotice('يرجى اختيار المادة وإدخال عنوان الفيديو.', true);
+      return;
+    }
     if (vidYoutube.trim() && !extractYouTubeId(vidYoutube)) {
-      flashNotice('رابط YouTube غير صالح. يرجى نسخ رابط الفيديو الصحيح.');
+      flashNotice('رابط YouTube غير صالح. يرجى نسخ رابط الفيديو الصحيح.', true);
       return;
     }
     const newVideo: PreviewVideo = {
       id: generateId('vid'),
       subjectId: vidSubjectId,
-      title: vidTitle.trim(),
+      title: vidTitle.trim().slice(0, 200),
       grade: vidGrade,
-      durationLabel: vidDuration.trim() || '0:45',
+      durationLabel: (vidDuration.trim() || '0:45').slice(0, 20),
       youtubeUrl: vidYoutube.trim(),
-      teacherName: vidTeacherName.trim() || 'معلم فضاء المعرفة',
+      teacherName: vidTeacherName.trim().slice(0, 120),
       featured: true,
     };
     const res = onUpdateData((prev) => ({
@@ -414,21 +498,31 @@ export function AdminDashboard({
       setVidYoutube('');
       setVidTeacherName('');
       flashNotice('تمت إضافة فيديو المعاينة بنجاح.');
+    } else {
+      flashNotice(res.error ?? 'تعذر إضافة فيديو المعاينة.', true);
     }
   };
 
   const handleAddAd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!adAdv.trim() || !adTitle.trim()) return;
-    const days = Math.max(1, Number(adDays) || 30);
+    if (adLink.trim() && !isSafeHttpUrl(adLink)) {
+      flashNotice('رابط وجهة الإعلان غير صالح. يجب أن يبدأ بـ https:// أو http://.', true);
+      return;
+    }
+    if (adImg.trim() && !isSafeHttpUrl(adImg)) {
+      flashNotice('رابط صورة الإعلان غير صالح. يجب أن يبدأ بـ https:// أو http://.', true);
+      return;
+    }
+    const days = Math.max(1, Math.min(365, Number(adDays) || 30));
     const start = new Date();
     const end = new Date(start.getTime() + days * 86_400_000);
     const newAd: AdItem = {
       id: generateId('ad'),
-      advertiserName: adAdv.trim(),
+      advertiserName: adAdv.trim().slice(0, 120),
       contact: 'admin-added',
-      title: adTitle.trim(),
-      description: adDesc.trim(),
+      title: adTitle.trim().slice(0, 160),
+      description: adDesc.trim().slice(0, 500),
       targetUrl: adLink.trim(),
       imageUrl: adImg.trim() || undefined,
       requestedDurationDays: days,
@@ -448,14 +542,16 @@ export function AdminDashboard({
       setAdLink('');
       setAdImg('');
       flashNotice('تم نشر الإعلان في الصفحة الرئيسية.');
+    } else {
+      flashNotice(res.error ?? 'تعذر حفظ الإعلان.', true);
     }
   };
 
   const handleApproveAd = (ad: AdItem, days?: number) => {
-    const duration = Math.max(1, days ?? ad.requestedDurationDays ?? 30);
+    const duration = Math.max(1, Math.min(365, days ?? ad.requestedDurationDays ?? 30));
     const start = new Date();
     const end = new Date(start.getTime() + duration * 86_400_000);
-    onUpdateData((prev) => ({
+    const res = onUpdateData((prev) => ({
       ...prev,
       ads: prev.ads.map((item) =>
         item.id === ad.id
@@ -469,7 +565,11 @@ export function AdminDashboard({
           : item
       ),
     }));
-    flashNotice(`تمت الموافقة على الإعلان لمدة ${duration} يوماً.`);
+    if (res.ok) {
+      flashNotice(`تمت الموافقة على الإعلان لمدة ${duration} يوماً.`);
+    } else {
+      flashNotice(res.error ?? 'تعذر تحديث حالة الإعلان.', true);
+    }
   };
 
   const handleExport = () => {
@@ -487,11 +587,16 @@ export function AdminDashboard({
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      flashNotice('حجم ملف النسخة الاحتياطية كبير جداً (الحد الأقصى 2 ميجابايت).', true);
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const parsed = parsePlatformBackup(String(reader.result ?? ''));
       if (!parsed) {
-        flashNotice('ملف النسخة الاحتياطية غير صالح.');
+        flashNotice('ملف النسخة الاحتياطية غير صالح.', true);
         return;
       }
       const res = onUpdateData(() => parsed);
@@ -558,7 +663,14 @@ export function AdminDashboard({
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {notice && (
-          <div className="mb-6 p-3.5 rounded-lg bg-[#0B192C] text-[#F4E3B2] text-sm font-medium animate-soft-fade">
+          <div
+            role={noticeIsError ? 'alert' : 'status'}
+            className={`mb-6 p-3.5 rounded-lg text-sm font-medium animate-soft-fade ${
+              noticeIsError
+                ? 'bg-red-50 border border-red-200 text-red-800'
+                : 'bg-[#0B192C] text-[#F4E3B2]'
+            }`}
+          >
             {notice}
           </div>
         )}
@@ -599,6 +711,12 @@ export function AdminDashboard({
               <p className="text-sm text-[#4A5A6F] leading-relaxed">
                 جميع الأقسام والنماذج والتعديلات تعمل فعلياً داخل هذا المتصفح (LocalStorage) مع حفظ فوري. ولتحويل التخزين إلى سحابة مركزية تستقبل طلبات الطلاب من جميع الهواتف، يمكن ربط المشروع لاحقاً بخطة مجانية في Firebase أو Supabase من خلال تحديث ملف <span dir="ltr" className="font-mono text-xs">src/services/storage.ts</span> دون إعادة تصميم الواجهة.
               </p>
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-[#F8F1DF]/60 border border-[#C89B3C]/30 text-xs text-[#0B192C] leading-relaxed">
+                <Info className="w-4 h-4 text-[#A37A23] shrink-0 mt-0.5" />
+                <span>
+                  تنبيه خصوصية: ملف النسخة الاحتياطية JSON يحتوي على بيانات التواصل والطلبات المحفوظة محلياً؛ يرجى حفظه في مكان خاص وعدم مشاركته علناً.
+                </span>
+              </div>
               <div className="flex flex-wrap gap-3 pt-2">
                 <button
                   type="button"
@@ -1218,6 +1336,7 @@ export function AdminDashboard({
                     <input
                       type="url"
                       dir="ltr"
+                      maxLength={300}
                       value={vid.youtubeUrl}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -1228,8 +1347,18 @@ export function AdminDashboard({
                           ),
                         }));
                       }}
+                      onBlur={(e) => {
+                        const val = e.target.value.trim();
+                        if (val && !extractYouTubeId(val)) {
+                          flashNotice('رابط YouTube غير صالح. لن يتم تشغيله حتى يُصحح.', true);
+                        }
+                      }}
                       placeholder="الصق رابط YouTube الحقيقي هنا..."
-                      className="w-full min-h-[40px] px-3 rounded-lg border border-[#0B192C]/15 text-xs"
+                      className={`w-full min-h-[40px] px-3 rounded-lg border text-xs ${
+                        vid.youtubeUrl.trim() && !extractYouTubeId(vid.youtubeUrl)
+                          ? 'border-red-400 bg-red-50/40'
+                          : 'border-[#0B192C]/15'
+                      }`}
                     />
                   </div>
                 );
@@ -1518,11 +1647,32 @@ export function AdminDashboard({
               <button
                 type="button"
                 onClick={() => {
+                  const channelUrl = settingsDraft.whatsappChannelUrl.trim();
+                  if (channelUrl && !isSafeHttpUrl(channelUrl)) {
+                    flashNotice('رابط قناة واتساب غير صالح. يرجى استخدام رابط يبدأ بـ https://.', true);
+                    return;
+                  }
+                  const emailVal = settingsDraft.contactEmail.trim();
+                  if (emailVal && !isValidEmail(emailVal)) {
+                    flashNotice('صيغة البريد الإلكتروني غير صحيحة.', true);
+                    return;
+                  }
+                  const cleanedSettings: SiteSettings = {
+                    ...settingsDraft,
+                    whatsappChannelUrl: channelUrl,
+                    contactEmail: emailVal,
+                    whatsappNumber: settingsDraft.whatsappNumber.replace(/[^\d+]/g, ''),
+                  };
                   const res = onUpdateData((prev) => ({
                     ...prev,
-                    settings: settingsDraft,
+                    settings: cleanedSettings,
                   }));
-                  if (res.ok) flashNotice('تم حفظ إعدادات الصفحة الرئيسية والتواصل.');
+                  if (res.ok) {
+                    setSettingsDraft(cleanedSettings);
+                    flashNotice('تم حفظ إعدادات الصفحة الرئيسية والتواصل.');
+                  } else {
+                    flashNotice(res.error ?? 'تعذر حفظ الإعدادات.', true);
+                  }
                 }}
                 className="px-7 min-h-[46px] rounded-lg bg-[#C89B3C] hover:bg-[#DBB55F] text-[#0B192C] text-sm font-semibold cursor-pointer"
               >
@@ -1561,6 +1711,68 @@ export function AdminDashboard({
                 </button>
               )}
             </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (newAdminCode !== confirmNewAdminCode) {
+                  flashNotice('تأكيد رمز الإدارة الجديد غير مطابق.', true);
+                  return;
+                }
+                const res = await changeAdminPasscode(currentAdminCode, newAdminCode);
+                if (!res.ok) {
+                  flashNotice(res.error ?? 'تعذر تغيير رمز الإدارة.', true);
+                  return;
+                }
+                setCurrentAdminCode('');
+                setNewAdminCode('');
+                setConfirmNewAdminCode('');
+                flashNotice('تم تحديث رمز دخول الإدارة بنجاح.');
+              }}
+              className="pt-6 border-t border-[#0B192C]/10 space-y-4"
+            >
+              <h3 className="font-display text-lg font-bold text-[#0B192C]">
+                تغيير رمز دخول الإدارة
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  type="password"
+                  required
+                  maxLength={128}
+                  autoComplete="current-password"
+                  value={currentAdminCode}
+                  onChange={(e) => setCurrentAdminCode(e.target.value)}
+                  placeholder="الرمز الحالي"
+                  className="min-h-[42px] px-3 rounded-lg border border-[#0B192C]/18 text-sm"
+                />
+                <input
+                  type="password"
+                  required
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={newAdminCode}
+                  onChange={(e) => setNewAdminCode(e.target.value)}
+                  placeholder="الرمز الجديد (6+ أحرف)"
+                  className="min-h-[42px] px-3 rounded-lg border border-[#0B192C]/18 text-sm"
+                />
+                <input
+                  type="password"
+                  required
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={confirmNewAdminCode}
+                  onChange={(e) => setConfirmNewAdminCode(e.target.value)}
+                  placeholder="تأكيد الرمز الجديد"
+                  className="min-h-[42px] px-3 rounded-lg border border-[#0B192C]/18 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                className="px-5 min-h-[42px] rounded-lg bg-[#0B192C] hover:bg-[#1A3558] text-white text-xs font-semibold cursor-pointer"
+              >
+                تحديث رمز الإدارة
+              </button>
+            </form>
           </div>
         )}
       </div>
